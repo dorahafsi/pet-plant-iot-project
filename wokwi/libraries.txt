@@ -1,1 +1,2 @@
-DHT sensor library for ESPx
+DHT sensor library
+Adafruit Unified Sensor
