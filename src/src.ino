@@ -11,6 +11,9 @@
 #define AWAKE_WINDOW_MS  60000    // demo only: time to type simulated values (0 in final)
 #define CONFIG_WINDOW_MS 120000   // button wake: stays awake (web page comes in step 6)
 
+#define IDLE_MS 60000 //sleeps after 1 min of inactivity
+#define TIMER_WAKE 0 //1=periodic wake and 0 BOOT button only
+
 
 struct Config { int soilMin = 30; float tempMax = 30.0; int lightMin = 20; int intervalMin = 10; };
 Config cfg;
@@ -128,9 +131,19 @@ void goToSleep() {
   virtualSec += millis() / 1000 + sleepSec;
   Serial.printf("Sleeping %lu s (BOOT button = config mode)\n", sleepSec);
   Serial.flush();
-  esp_sleep_enable_timer_wakeup(sleepSec * 1000000ULL);   // wake source 1: timer (us)
+  if TIMER_WAKE {
+  esp_sleep_enable_timer_wakeup(sleepSec * 1000000ULL); }  // wake source 1: timer (us)
   esp_sleep_enable_ext0_wakeup(GPIO_NUM_0, 0);            // wake source 2: GPIO0 goes LOW
   esp_deep_sleep_start();                                 // never returns: wake = reboot
+}
+
+void runWindow(unsigned long ms){
+    unsigned long t0=millis();
+    while(millis()-t0 <ms){
+        if(Seriel.available()) t0=millis(); //restart the timer when sth happens
+        handleSerial();
+        delay(50);
+    }
 }
 
 void setup() {
