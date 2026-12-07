@@ -22,6 +22,8 @@
 #define MQTT_HOST "broker.hivemq.com"
 #define MQTT_PORT 1883
 
+bool cfgUpdated = false;
+
 WiFiClient net;
 PubSubClient mqtt(net);
 String baseTopic; 
@@ -64,11 +66,28 @@ void loadConfig() {
 
 //__________WIFI MQTT THING____________________
 
+
+//looking for wifi problem fix 
+/*void wifiDebug() {
+  WiFi.mode(WIFI_STA);
+  WiFi.disconnect(true);
+  delay(200);
+  int n = WiFi.scanNetworks();
+  Serial.printf("Looking for [%s] (len %d)\n", WIFI_SSID, strlen(WIFI_SSID));
+  for (int i = 0; i < n; i++) {
+    String s = WiFi.SSID(i);
+    Serial.printf("[%s] len=%d rssi=%d ch=%d enc=%d %s\n", s.c_str(), s.length(),
+                  WiFi.RSSI(i), WiFi.channel(i), WiFi.encryptionType(i),
+                  s == WIFI_SSID ? "<== MATCH" : "");
+  }
+}*/
+
+
 bool connectWiFi(unsigned long timeout=20000){
     WiFi.mode(WIFI_STA);
 
-    int n = WiFi.scanNetworks();
-    for (int i = 0; i < n; i++) Serial.println(WiFi.SSID(i));
+    /*int n = WiFi.scanNetworks();
+    for (int i = 0; i < n; i++) Serial.println(WiFi.SSID(i));*/
 
     WiFi.begin(WIFI_SSID, WIFI_PASS);
     unsigned long t0 = millis();
@@ -98,7 +117,7 @@ void onMqtt(char* topic, byte* payload, unsigned int len){
     bool changed = n.soilMin != cfg.soilMin || n.tempMax != cfg.tempMax ||
     n.lightMin != cfg.lightMin || n.intervalMin != cfg.intervalMin;
 
-    if (changed) { cfg = n; saveConfig(); Serial.println("config updated from mqtt");}
+    if (changed) { cfg = n; saveConfig(); cfgUpdated=true;}
 
 }
 
@@ -127,6 +146,7 @@ bool mqttSync(int soil, float t, float h, int light, const char* mood){
     unsigned long t0=millis();
     while (millis() - t0 <1500){mqtt.loop(); delay(10);} //let the config arrive
     radioOff();
+    if (cfgUpdated) { Serial.println("config updated from mqtt"); cfgUpdated = false; }
     Serial.println("mqtt sync done");
     return true;
 }
