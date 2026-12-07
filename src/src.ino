@@ -12,7 +12,7 @@
 #define HIST_FILE        "/history.csv"
 #define MAX_LINES        100
 #define DEMO_SLEEP_SEC   20       // demo: 20 s. Set 0 to use cfg.intervalMin (minutes)
-#define AWAKE_WINDOW_MS  60000    // demo only: time to type simulated values (0 in final)
+#define AWAKE_WINDOW_MS  10000    // demo only: time to type simulated values (0 in final)
 #define CONFIG_WINDOW_MS 120000   // button wake: stays awake (web page comes in step 6)
 
 #define IDLE_MS 60000 //sleeps after 1 min of inactivity
@@ -64,12 +64,17 @@ void loadConfig() {
 
 //__________WIFI MQTT THING____________________
 
-bool connectWiFi(unsigned long timeout=10000){
+bool connectWiFi(unsigned long timeout=20000){
     WiFi.mode(WIFI_STA);
+
+    int n = WiFi.scanNetworks();
+    for (int i = 0; i < n; i++) Serial.println(WiFi.SSID(i));
+
     WiFi.begin(WIFI_SSID, WIFI_PASS);
-    unsigned long t0=millis();
-    while (WiFi.status()!=WL_CONNECTED && millis()-t0 < timeout) delay(100);
-    return WiFi.status()==WL_CONNECTED;
+    unsigned long t0 = millis();
+    while (WiFi.status() != WL_CONNECTED && millis() - t0 < timeout) delay(100);
+    Serial.printf("WiFi status code: %d\n", WiFi.status());
+    return WiFi.status() == WL_CONNECTED;
 }
 
 void radioOff(){
