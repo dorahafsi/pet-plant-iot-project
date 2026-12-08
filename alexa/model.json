@@ -1,0 +1,56 @@
+{
+  "interactionModel": {
+    "languageModel": {
+      "invocationName": "plant pet",
+      "intents": [
+        { "name": "AMAZON.CancelIntent", "samples": [] },
+        { "name": "AMAZON.HelpIntent", "samples": [] },
+        { "name": "AMAZON.StopIntent", "samples": [] },
+        { "name": "AMAZON.NavigateHomeIntent", "samples": [] },
+        { "name": "AMAZON.FallbackIntent", "samples": [] },
+        {
+          "name": "PlantStatusIntent",
+          "slots": [],
+          "samples": [
+            "how is my plant",
+            "how is the plant",
+            "how is it doing",
+            "how is it",
+            "plant status",
+            "status",
+            "what is the mood",
+            "is it thirsty",
+            "give me a report"
+          ]
+        },
+        {
+          "name": "SetThresholdIntent",
+          "slots": [
+            { "name": "setting", "type": "plantsetting" },
+            { "name": "amount", "type": "AMAZON.NUMBER" }
+          ],
+          "samples": [
+            "set {setting} to {amount}",
+            "set the {setting} to {amount}",
+            "set the {setting} limit to {amount}",
+            "change {setting} to {amount}",
+            "change the {setting} limit to {amount}",
+            "make the {setting} limit {amount}",
+            "update the {setting} to {amount}"
+          ]
+        }
+      ],
+      "types": [
+        {
+          "name": "plantsetting",
+          "values": [
+            { "id": "soil", "name": { "value": "soil", "synonyms": ["soil moisture", "moisture", "water"] } },
+            { "id": "temperature", "name": { "value": "temperature", "synonyms": ["temp", "heat"] } },
+            { "id": "light", "name": { "value": "light", "synonyms": ["brightness"] } },
+            { "id": "interval", "name": { "value": "interval", "synonyms": ["wake interval", "measurement interval", "sleep time"] } }
+          ]
+        }
+      ]
+    }
+  }
+}

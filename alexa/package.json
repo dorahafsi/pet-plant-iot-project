@@ -1,0 +1,16 @@
+{
+  "name": "plantpet-alexa",
+  "version": "1.0.0",
+  "description": "Alexa skill endpoint for the Smart Plant Pet (Alexa -> this server -> MQTT -> ESP32)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "ask-sdk-core": "^2.14.0",
+    "ask-sdk-express-adapter": "^2.14.0",
+    "ask-sdk-model": "^1.86.0",
+    "express": "^5.3.0",
+    "mqtt": "^5.17.0"
+  }
+}
