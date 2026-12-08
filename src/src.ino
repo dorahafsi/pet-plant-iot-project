@@ -1,5 +1,6 @@
 #include <SPIFFS.h>
 #include <ArduinoJson.h>
+#include <time.h>
 #include "esp_sleep.h"
 
 #include <WiFi.h>
@@ -29,6 +30,7 @@ bool pushCfg = false;      // true = config changed on the web page, mirror it t
 #define MQTT_PORT 1883
 
 bool cfgUpdated = false;
+bool timeSynced = false;
 
 WiFiClient net;
 PubSubClient mqtt(net);
@@ -130,9 +132,29 @@ void onMqtt(char* topic, byte* payload, unsigned int len){
 
 }
 
+//NTP TIMESTAMPS_____________________________________________________
+
+bool syncTime() {
+    if (timeSynced) return true;                         // once per boot is enough
+    configTime(3600, 0, "pool.ntp.org", "time.google.com");   // Tunisia = UTC+1
+    unsigned long t0 = millis();
+    while (time(nullptr) < 1700000000 && millis() - t0 < 5000) delay(100);
+    timeSynced = time(nullptr) >= 1700000000;            // epoch > Nov 2023 = valid
+    return timeSynced;
+}
+
+String nowStr() {
+    time_t n = time(nullptr);
+    if (n < 1700000000) return "no-time";
+    struct tm tmv; localtime_r(&n, &tmv);
+    char b[24]; strftime(b, sizeof(b), "%Y-%m-%d %H:%M:%S", &tmv);
+    return String(b);
+}
 
 bool mqttSync(int soil, float t, float h, int light, const char* mood){
     if (!connectWiFi()){Serial.println("wifi failed"); radioOff(); return false;}
+
+    syncTime();
 
     mqtt.setServer(MQTT_HOST, MQTT_PORT);
     mqtt.setCallback(onMqtt);
@@ -148,6 +170,7 @@ bool mqttSync(int soil, float t, float h, int light, const char* mood){
     d["light"]=light;
     d["mood"]=mood;
     d["boot"]=bootCount;
+    d["ts"]=(long)time(nullptr);
     char buff[256];
     serializeJson(d, buff, sizeof(buff));
     mqtt.publish((baseTopic + "/status").c_str(), buff, true); //true aka retained
@@ -271,6 +294,7 @@ void runWindow(unsigned long ms){
 
 void startWebConfig() {
     if (!connectWiFi(15000)) { Serial.println("WiFi failed, no web page"); return; }
+    syncTime();
     Serial.println("Config page: http://" + WiFi.localIP().toString());
 
     server.on("/", HTTP_GET, [](AsyncWebServerRequest* r) {
@@ -334,6 +358,9 @@ void setup() {
     setCpuFrequencyMhz(80);                                 // lower clock, no WiFi needed yet
     Serial.begin(115200);
 
+    setenv("TZ","<+01>-1",1);
+    tzset();
+
     baseTopic = "insat/plantpet/" + String((uint32_t)ESP.getEfuseMac(), HEX);
     Serial.println("Topic base: " + baseTopic);
 
@@ -363,11 +390,12 @@ void setup() {
     int soil, light; float t, h;
     readSensors(soil, t, h, light);
     Mood m = computeMood(soil, t, light);
-    logHistory(virtualSec + millis() / 1000, soil, t, h, light, MOOD_NAME[m]);
-    Serial.printf("soil=%d%% light=%d%% T=%.1fC H=%.1f%% -> %s (logged)\n",
-                soil, light, t, h, MOOD_NAME[m]);
+    
+    mqttSync(soil, t, h, light, MOOD_NAME[m]);              // WiFi on: NTP syncs here
+    logHistory(time(nullptr), soil, t, h, light, MOOD_NAME[m]);
+    Serial.printf("[%s] soil=%d%% light=%d%% T=%.1fC H=%.1f%% -> %s (logged)\n",
+                nowStr().c_str(), soil, light, t, h, MOOD_NAME[m]);
 
-    mqttSync(soil, t, h, light, MOOD_NAME[m]);
     goToSleep();
 }
 

@@ -14,21 +14,23 @@ Soil min % <input name="soilMin"><br>Temp max C <input name="tempMax"><br>
 Light min % <input name="lightMin"><br>Interval min <input name="intervalMin"><br><br>
 <button>Save</button> <span id="msg"></span></form>
 <h3>History (newest first)</h3>
-<table id="h"><tr><th>time(s)</th><th>soil</th><th>T</th><th>H</th><th>light</th><th>mood</th></tr></table>
+<table id="h"><tr><th>time</th><th>soil</th><th>T</th><th>H</th><th>light</th><th>mood</th></tr></table>
 <script>
 async function load(){
- let s=await (await fetch('/api/status')).json();
- mood.textContent=s.mood;
- vals.textContent='soil '+s.soil+'% | '+s.temp+' C | hum '+s.hum+'% | light '+s.light+'%';
- let c=await (await fetch('/api/config')).json();
- for(let k in c) f.elements[k].value=c[k];
- let t=(await (await fetch('/api/history')).text()).trim();
- while(h.rows.length>1) h.deleteRow(1);
- if(t) t.split('\n').reverse().forEach(l=>h.insertAdjacentHTML('beforeend','<tr><td>'+l.split(',').join('</td><td>')+'</td></tr>'));
+    let s=await (await fetch('/api/status')).json();
+    mood.textContent=s.mood;
+    vals.textContent='soil '+s.soil+'% | '+s.temp+' C | hum '+s.hum+'% | light '+s.light+'%';
+    let c=await (await fetch('/api/config')).json();
+    for(let k in c) f.elements[k].value=c[k];
+    let t=(await (await fetch('/api/history')).text()).trim();
+    while(h.rows.length>1) h.deleteRow(1);
+    if(t) t.split('\n').reverse().forEach(l=>{let c=l.split(',');
+    c[0]=(+c[0]>1.7e9)?new Date(c[0]*1000).toLocaleString():'(no time) '+c[0];
+    h.insertAdjacentHTML('beforeend','<tr><td>'+c.join('</td><td>')+'</td></tr>');});
 }
 f.onsubmit=async e=>{e.preventDefault();
- let r=await fetch('/api/config',{method:'POST',body:new URLSearchParams(new FormData(f))});
- msg.textContent=await r.text();};
+    let r=await fetch('/api/config',{method:'POST',body:new URLSearchParams(new FormData(f))});
+    msg.textContent=await r.text();};
 load();
 </script></body></html>
 )rawliteral";
