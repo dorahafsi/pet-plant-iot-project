@@ -5,6 +5,12 @@
 #include <WiFi.h>
 #include <PubSubClient.h>
 #include "secrets.h"
+#include "webpage.h"
+
+#include <ESPAsyncWebServer.h>
+AsyncWebServer server(80);
+unsigned long lastActivity = 0;
+bool pushCfg = false;      // true = config changed on the web page, mirror it to MQTT
 
 #define SIM_SENSORS      1
 #define PIN_BTN          0        // BOOT button = wake-up + config mode
@@ -105,6 +111,9 @@ void radioOff(){
 
 //called when a retained config msg arrives
 void onMqtt(char* topic, byte* payload, unsigned int len){
+
+    if (pushCfg) return;
+
     JsonDocument doc;
     if(deserializeJson(doc, payload, len)){Serial.println("bad json config"); return;}
 
@@ -145,7 +154,19 @@ bool mqttSync(int soil, float t, float h, int light, const char* mood){
 
     unsigned long t0=millis();
     while (millis() - t0 <1500){mqtt.loop(); delay(10);} //let the config arrive
+    
+    if (pushCfg) {
+        JsonDocument c;
+        c["soilMin"] = cfg.soilMin; c["tempMax"] = cfg.tempMax;
+        c["lightMin"] = cfg.lightMin; c["intervalMin"] = cfg.intervalMin;
+        char b[160]; serializeJson(c, b, sizeof(b));
+        mqtt.publish((baseTopic + "/config").c_str(), b, true);
+        mqtt.loop();
+        pushCfg = false;
+}
+
     radioOff();
+
     if (cfgUpdated) { Serial.println("config updated from mqtt"); cfgUpdated = false; }
     Serial.println("mqtt sync done");
     return true;
@@ -246,6 +267,69 @@ void runWindow(unsigned long ms){
     }
 }
 
+//web server functions part
+
+void startWebConfig() {
+    if (!connectWiFi(15000)) { Serial.println("WiFi failed, no web page"); return; }
+    Serial.println("Config page: http://" + WiFi.localIP().toString());
+
+    server.on("/", HTTP_GET, [](AsyncWebServerRequest* r) {
+        lastActivity = millis();
+        r->send(200, "text/html", PAGE);
+  });
+
+    server.on("/api/status", HTTP_GET, [](AsyncWebServerRequest* r) {
+        lastActivity = millis();
+        int soil, light; float t, h;
+        readSensors(soil, t, h, light);
+        JsonDocument d;
+        d["soil"] = soil; d["temp"] = t; d["hum"] = h; d["light"] = light;
+        d["mood"] = MOOD_NAME[computeMood(soil, t, light)];
+        String out; serializeJson(d, out);
+        r->send(200, "application/json", out);
+  });
+
+    server.on("/api/config", HTTP_GET, [](AsyncWebServerRequest* r) {
+        lastActivity = millis();
+        JsonDocument d;
+        d["soilMin"] = cfg.soilMin; d["tempMax"] = cfg.tempMax;
+        d["lightMin"] = cfg.lightMin; d["intervalMin"] = cfg.intervalMin;
+        String out; serializeJson(d, out);
+        r->send(200, "application/json", out);
+  });
+
+    server.on("/api/config", HTTP_POST, [](AsyncWebServerRequest* r) {
+        lastActivity = millis();
+        auto num = [&](const char* k, float cur) {
+            return r->hasParam(k, true) ? r->getParam(k, true)->value().toFloat() : cur;
+        };
+        cfg.soilMin     = constrain((int)num("soilMin", cfg.soilMin), 0, 100);
+        cfg.tempMax     = constrain(num("tempMax", cfg.tempMax), -20.0f, 60.0f);
+        cfg.lightMin    = constrain((int)num("lightMin", cfg.lightMin), 0, 100);
+        cfg.intervalMin = constrain((int)num("intervalMin", cfg.intervalMin), 1, 1440);
+        saveConfig();
+        pushCfg = true;
+        r->send(200, "text/plain", "saved");
+  });
+
+    server.on("/api/history", HTTP_GET, [](AsyncWebServerRequest* r) {
+        lastActivity = millis();
+        if (SPIFFS.exists(HIST_FILE)) r->send(SPIFFS, HIST_FILE, "text/plain");
+        else r->send(200, "text/plain", "");
+        });
+
+    server.begin();
+}
+
+void runConfigWindow() {                  // stays awake while the page is used
+    lastActivity = millis();
+    while (millis() - lastActivity < IDLE_MS) {
+        if (Serial.available()) lastActivity = millis();
+        handleSerial();
+        delay(50);
+  }
+}
+
 void setup() {
     setCpuFrequencyMhz(80);                                 // lower clock, no WiFi needed yet
     Serial.begin(115200);
@@ -266,11 +350,14 @@ void setup() {
 
     if (cause == ESP_SLEEP_WAKEUP_EXT0) {
     Serial.println(">> CONFIG MODE (web page comes in step 6). Commands: dump, wipe");
-    runWindow(CONFIG_WINDOW_MS);
+    //runWindow(CONFIG_WINDOW_MS);
+    startWebConfig();
+    runConfigWindow();
+    server.end();
     } else if (AWAKE_WINDOW_MS) {
     Serial.println("Commands: s <soil%> | t <temp> | l <light%> | h <hum> | dump | wipe");
     //runWindow(AWAKE_WINDOW_MS);
-    runWindow(IDLE_MS);
+    runWindow(AWAKE_WINDOW_MS);
     }
 
     int soil, light; float t, h;
@@ -284,4 +371,4 @@ void setup() {
     goToSleep();
 }
 
-void loop() {}   // never reached: the device sleeps at the end of setup()
+void loop() {}   // never reached: the device sleeps at the end of setup() 
